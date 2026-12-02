@@ -1,4 +1,4 @@
-"""Run the ZIP's unmodified Dart login client for browser login.
+"""Run the ZIP's Dart login client for browser login.
 
 The web worker owns encrypted persistence and the Android crypto equivalent;
 the compiled Dart client owns API order, payloads, contexts, cookies and TOTP.
@@ -132,6 +132,46 @@ def legacy_snapshot(settings, handle):
         'rur': settings.get('ig_u_rur') or '', 'csrf': cookies.get('csrftoken') or ''}
 
 
+def restore_login_state(saved, settings, handle):
+    """Restore one session's client, cookies and device together.
+
+    A confirmed server session may be newer than an unfinished Dart checkpoint,
+    especially after a mobile import. Never combine those two identities.
+    """
+    confirmed = legacy_snapshot(settings, handle)
+    cached = saved.get('client') or {}
+    for field in ('owner', 'username'):
+        if cached.get(field) and cached[field].casefold() != handle.casefold():
+            raise ValueError('Saved account mismatch')
+    def complete(snapshot):
+        return bool(re.fullmatch(r'[1-9][0-9]{0,29}', str(snapshot.get('userId', '')))
+            and isinstance(snapshot.get('session'), str) and snapshot['session'])
+    ids = {target: settings.get('uuids', {}).get(source)
+        for target, source in [('uuid', 'uuid'), ('phone', 'phone_id'),
+                               ('android', 'android_device_id')]}
+    ids = {key: value for key, value in ids.items() if value}
+    device = saved.setdefault('device', {})
+    changed_identity = any(device.get(key) != value for key, value in ids.items())
+    use_confirmed = complete(confirmed) and (settings.get('_mobile_handoff') == 1
+        or not complete(cached))
+    if use_confirmed:
+        # The signing key belongs to the old identity if any device ID changed.
+        if not ids or changed_identity:
+            device.clear()
+            device.update(ids)
+        cookies = [{'name': name, 'value': value, 'domain': '.instagram.com',
+            'path': '/', 'secure': True, 'httpOnly': name != 'csrftoken'}
+            for name, value in {'sessionid': confirmed['session'],
+                'ds_user_id': confirmed['userId'], 'mid': confirmed['mid'],
+                'csrftoken': confirmed['csrf']}.items() if value]
+        saved.update(client=confirmed, cookies=cookies)
+        return confirmed, cookies, 'sessao_validada'
+    snapshot = cached or confirmed
+    if not device:
+        device.update(ids)
+    return snapshot, saved.get('cookies', []), 'checkpoint_dart' if cached else 'novo_login'
+
+
 def run_app_login(payload, emit, read_input=None):
     executable = os.environ.get('RAMOS_DART_LOGIN')
     if not executable:
@@ -143,15 +183,8 @@ def run_app_login(payload, emit, read_input=None):
     saved = read_json(checkpoint_path) if checkpoint_path.exists() else {}
     settings = read_json(session_path) if session_path.exists() else {}
     handle = payload['username']
-    snapshot = saved.get('client') or legacy_snapshot(settings, handle)
-    if snapshot.get('owner', '').casefold() != handle.casefold():
-        raise ValueError('Saved account mismatch')
-    device = saved.setdefault('device', {})
-    if not device and settings:
-        ids = settings.get('uuids', {})
-        for target, source in [('uuid', 'uuid'), ('phone', 'phone_id'), ('android', 'android_device_id')]:
-            if ids.get(source):
-                device[target] = ids[source]
+    snapshot, cookies, state_source = restore_login_state(saved, settings, handle)
+    device = saved['device']
     identity = device_identity(device)
     write_json(checkpoint_path, saved)
     templates = json.loads((ROOT / 'dart_login/assets/login_payloads.json').read_text())
@@ -159,7 +192,7 @@ def run_app_login(payload, emit, read_input=None):
         'verification_code': payload.pop('verification_code', ''),
         'authenticator_only': payload.get('two_factor_method') != 'auto',
         'proxy': bool(payload.get('proxy')), 'identity': identity, 'templates': templates,
-        'client': snapshot, 'cookies': saved.get('cookies', [])}
+        'client': snapshot, 'cookies': cookies}
     # Each login has its own process and connection pool. Its child dies on
     # worker termination too, so cancelling a login cannot leave it running.
     process = subprocess.Popen([executable], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -213,7 +246,8 @@ def run_app_login(payload, emit, read_input=None):
             elif kind == 'log':
                 emit('log', tone=event['tone'], message=event['message'])
             elif kind == 'diagnostic':
-                write_json(directory / 'diagnostic.json', event['data'])
+                write_json(directory / 'diagnostic.json', {**event['data'],
+                    'adaptador_sessao': 'web-session-4', 'origem_estado': state_source})
             elif kind == 'authenticated':
                 session = handoff_settings(event['handoff'], settings)
                 write_json(session_path, session)

@@ -10,12 +10,14 @@ O adaptador substitui o MethodChannel Android por pipes locais. A identidade usa
 
 - **Sessões:** criar e escolher uma sessão abre o login no próprio site. Contas salvas podem ser selecionadas e reconectadas.
 - **2FA:** o código numérico ou a chave Base32 com espaços continua o mesmo processo e contexto. O Dart gera o TOTP no envio, ajustando seu relógio pelo cabeçalho Date do Instagram. A chave e a senha não são gravadas.
-- **Sessão salva:** o cliente confirma a conta pela API antes de reutilizar o login. Depois da autenticação, o estado é convertido localmente para o formato das ações do backend, sem um segundo login.
+- **Sessão salva:** o cliente confirma a conta pela API antes de reutilizar o login. Uma sessão confirmada mais recente substitui um checkpoint Dart incompleto ou divergente; seus cookies e IDs de dispositivo são restaurados juntos. Uma importação validada invalida o checkpoint anterior. Depois da autenticação, o estado é convertido localmente para o formato das ações do backend, sem um segundo login.
 - **Chave da senha:** o método Python `password_publickeys()` considera os cabeçalhos públicos do primeiro retorno de `launcher/sync/`, inclusive HTTP 401. O cliente Dart aceita essa resposta somente nessa consulta e quando há chave pública e ID válido completos; a criptografia valida a chave antes do envio da senha. Um 401 sem o par completo, 403 e 429 interrompem a tentativa. O diagnóstico registra apenas presença dos campos e categorias limitadas da mensagem do provedor.
 - **Erros:** 429, recusa de senha, contexto ausente e resposta sem sessão encerram a tentativa sem repetir automaticamente senha ou código. O diagnóstico pode ser exportado nas opções da sessão.
 - **Persistência:** identidade, cookies e estado da sessão usam o armazenamento existente, com Fernet quando `RAMOS_ENCRYPTION_KEY` está configurado. A exclusão da conta remove também o estado Dart.
 
 A conexão direta usa o transporte original do app: HTTP/2, ALPN h2 e TLS mínimo 1.3. Se houver um proxy escolhido, todas as chamadas continuam por ele usando requests, mantendo a mesma sequência e os mesmos campos da API; esse caminho não reproduz o transporte TLS do app. O servidor usa sua própria chave privada em lugar do Android Keystore. Portanto, protocolo igual não garante a mesma decisão do Instagram sobre uma origem de servidor.
+
+O fluxo `app-zip-v11-web-session4` corrige a restauração da sessão e registra `origem_estado` no diagnóstico, sem incluir cookies ou credenciais. A correção não altera chamadas de uma tentativa nova. Nos diagnósticos recebidos com `chave_senha.mensagem_provedor=aguardar_alguns_minutos`, `launcher/sync/` retornou HTTP 401 sem chave pública; a senha e o código 2FA ainda não tinham sido enviados. Esse retorno não foi reproduzido em uma autenticação real nos testes locais.
 
 O Docker define `RAMOS_DART_LOGIN=/app/bin/ramos-login`. Sem essa variável, o desenvolvimento local mantém o login Python anterior. O executável `RAMOS_DART_TRANSPORT=/app/bin/ramos-h2` continua disponível para as ações autenticadas existentes. O app em `mobile/` é um cliente opcional legado; o site não depende dele.
 

@@ -965,6 +965,8 @@ class RamosService:
                 if session.get('account_id') != previous_account or session_id in self.jobs or self.data.get('proxy', '') != proxy:
                     raise ApiError('A sessão foi alterada durante a sincronização. Tente novamente.', 409)
                 private_json(self.directory / 'accounts' / account['id'] / 'session.json', settings)
+                # The validated import replaces any unfinished browser login.
+                (self.directory / 'accounts' / account['id'] / 'dart-login.json').unlink(missing_ok=True)
                 private_json(self.directory / 'accounts' / account['id'] / 'diagnostic.json', {
                     'revisao': 'mobile-session-handoff-v1', 'resultado': 'autenticado',
                     'sessao_recebida': True, 'login_no_celular': True,
@@ -1230,7 +1232,7 @@ class RamosHandler(BaseHTTPRequestHandler):
         self.workspace_cookie = None
         try:
             if urlsplit(self.path).path == "/api/health":
-                return self.reply(200, {"ok": True, "login_flow": "app-zip-v11-web-key3",
+                return self.reply(200, {"ok": True, "login_flow": "app-zip-v11-web-session4",
                                         "browser_isolation": self.server.workspaces is not None,
                                         "revision": os.environ.get("RAILWAY_GIT_COMMIT_SHA", "local")})
             path = urlsplit(self.path).path

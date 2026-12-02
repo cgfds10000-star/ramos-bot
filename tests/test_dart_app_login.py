@@ -15,7 +15,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'backend'))
-from dart_app_login import device_identity, encrypt_password, run_app_login
+from dart_app_login import device_identity, encrypt_password, restore_login_state, run_app_login
 from storage import read_json, write_json
 import worker
 
@@ -60,6 +60,86 @@ class AppCryptoTests(unittest.TestCase):
         clear = AESGCM(secret).decrypt(data[2:14], cipher+tag, timestamp.encode())
         self.assertEqual(clear.decode(), password)
         self.assertNotEqual(encrypt_password(password, public, '7'), result)
+
+
+class SavedLoginStateTests(unittest.TestCase):
+    def confirmed(self):
+        return {'_local_login_username': 'saved_user',
+            'authorization_data': {'ds_user_id': '123', 'sessionid': 'confirmed-session'},
+            'mid': 'confirmed-mid', 'cookies': {'csrftoken': 'confirmed-csrf'},
+            'uuids': {'uuid': '11111111-1111-4111-8111-111111111111',
+                'phone_id': '22222222-2222-4222-8222-222222222222',
+                'android_device_id': 'android-0123456789abcdef'}}
+
+    def test_confirmed_session_restores_matching_cookies_and_device_without_old_signer(self):
+        old = {}
+        device_identity(old)
+        saved = {'device': old, 'client': {'owner': 'saved_user', 'userId': '', 'session': ''},
+            'cookies': [{'name': 'sessionid', 'value': 'old-session'}]}
+        snapshot, cookies, source = restore_login_state(saved, self.confirmed(), 'saved_user')
+        self.assertEqual(source, 'sessao_validada')
+        self.assertEqual(snapshot['userId'], '123')
+        self.assertEqual({row['name']: row['value'] for row in cookies}, {
+            'sessionid': 'confirmed-session', 'ds_user_id': '123',
+            'mid': 'confirmed-mid', 'csrftoken': 'confirmed-csrf'})
+        self.assertTrue(all(row['domain'] == '.instagram.com' and row['secure'] for row in cookies))
+        self.assertNotIn('private_key', saved['device'])
+        self.assertNotIn('registered', saved['device'])
+        self.assertEqual(saved['device']['uuid'], self.confirmed()['uuids']['uuid'])
+
+    def test_native_checkpoint_stays_intact_without_a_newer_confirmed_session(self):
+        for logged_in in [False, True]:
+            with self.subTest(logged_in=logged_in):
+                saved = {'device': {}, 'client': {'owner': 'saved_user', 'username': 'saved_user',
+                    'userId': '123' if logged_in else '', 'session': 'native-session' if logged_in else ''},
+                    'cookies': [{'name': 'mid', 'value': 'native-mid'}]}
+                device_identity(saved['device'])
+                before = json.dumps(saved)
+                snapshot, cookies, source = restore_login_state(saved, {}, 'SAVED_USER')
+                self.assertEqual(source, 'checkpoint_dart')
+                self.assertEqual(json.dumps(saved), before)
+                self.assertEqual(cookies, saved['cookies'])
+                self.assertEqual(snapshot, saved['client'])
+
+    def test_matching_native_session_keeps_cookie_jar_signer_and_registration(self):
+        settings = self.confirmed()
+        saved = {'device': {'uuid': settings['uuids']['uuid'],
+            'phone': settings['uuids']['phone_id'], 'android': settings['uuids']['android_device_id']},
+            'client': {'owner': 'saved_user', 'username': 'saved_user',
+                'userId': '123', 'session': 'confirmed-session'},
+            'cookies': [{'name': 'mid', 'value': 'native-mid'}]}
+        device_identity(saved['device'])
+        saved['device']['registered'] = True
+        before = json.dumps(saved)
+        self.assertEqual(restore_login_state(saved, settings, 'saved_user')[2], 'checkpoint_dart')
+        self.assertEqual(json.dumps(saved), before)
+
+    def test_newer_complete_native_checkpoint_is_not_replaced_by_old_action_settings(self):
+        settings = self.confirmed()
+        settings['_dart_app_login'] = 1
+        saved = {'device': {}, 'client': {'owner': 'saved_user', 'username': 'saved_user',
+            'userId': '123', 'session': 'newer-native-session'},
+            'cookies': [{'name': 'sessionid', 'value': 'newer-native-session'}]}
+        device_identity(saved['device'])
+        before = json.dumps(saved)
+        snapshot, _, source = restore_login_state(saved, settings, 'saved_user')
+        self.assertEqual(source, 'checkpoint_dart')
+        self.assertEqual(snapshot['session'], 'newer-native-session')
+        self.assertEqual(json.dumps(saved), before)
+
+    def test_other_accounts_state_is_rejected_before_combining_any_fields(self):
+        for wrong_location in ['settings', 'cache_owner', 'cache_username']:
+            with self.subTest(location=wrong_location):
+                settings = self.confirmed()
+                saved = {'client': {'owner': 'saved_user', 'username': 'saved_user'}}
+                if wrong_location == 'settings':
+                    settings['_local_login_username'] = 'another_user'
+                else:
+                    saved['client'][wrong_location.removeprefix('cache_')] = 'another_user'
+                before = json.dumps(saved)
+                with self.assertRaisesRegex(ValueError, 'Saved account mismatch'):
+                    restore_login_state(saved, settings, 'saved_user')
+                self.assertEqual(json.dumps(saved), before)
 
 
 BINARY = os.environ.get('RAMOS_TEST_APP_LOGIN')
@@ -187,6 +267,42 @@ class AppWorkerTests(unittest.TestCase):
             steps = read_json(Path(directory) / 'diagnostic.json')['etapas']
             self.assertEqual(len(steps), 1)
             self.assertEqual(steps[0]['rota'], '/api/v1/accounts/current_user/?edit=true')
+
+    def test_validated_import_replaces_failed_or_stale_dart_state(self):
+        ids = {'uuid': '11111111-1111-4111-8111-111111111111',
+            'phone_id': '22222222-2222-4222-8222-222222222222',
+            'android_device_id': 'android-0123456789abcdef'}
+        for old_session in ['', 'stale-session']:
+            with self.subTest(old_session=bool(old_session)), tempfile.TemporaryDirectory() as directory:
+                device = {}
+                device_identity(device)
+                old = {'owner': 'saved_user', 'username': 'saved_user',
+                    'userId': '999' if old_session else '', 'session': old_session,
+                    'authorization': '', 'mid': 'stale-mid', 'csrf': 'stale-csrf'}
+                write_json(Path(directory) / 'dart-login.json', {'device': device,
+                    'client': old, 'cookies': [{'name': 'mid', 'value': 'stale-mid',
+                        'domain': '.instagram.com', 'path': '/', 'secure': True}]})
+                write_json(Path(directory) / 'session.json', {
+                    '_local_login_username': 'saved_user', '_mobile_handoff': 1,
+                    'authorization_data': {'ds_user_id': '123', 'sessionid': 'synthetic-session'},
+                    'uuids': ids, 'mid': 'imported-mid',
+                    'cookies': {'csrftoken': 'imported-csrf'},
+                })
+                events = []
+                with patch.dict(os.environ, {'RAMOS_DART_LOGIN': BINARY}):
+                    run_app_login({'mode': 'login', 'username': 'saved_user',
+                        'password': '', 'directory': directory},
+                        lambda event_type, **values: events.append({'type': event_type, **values}))
+                self.assertTrue(events[-1]['authenticated'])
+                self.assertFalse(any(x['type'] == 'input_required' for x in events))
+                report = read_json(Path(directory) / 'diagnostic.json')
+                self.assertEqual(len(report['etapas']), 1)
+                self.assertEqual(report['etapas'][0]['rota'], '/api/v1/accounts/current_user/?edit=true')
+                self.assertEqual(report['origem_estado'], 'sessao_validada')
+                saved = read_json(Path(directory) / 'dart-login.json')
+                self.assertEqual(saved['device']['uuid'], ids['uuid'])
+                self.assertNotIn('stale-mid', json.dumps(saved))
+                self.assertEqual(saved['client']['userId'], '123')
 
 
 if __name__ == '__main__':

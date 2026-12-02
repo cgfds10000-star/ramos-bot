@@ -85,14 +85,33 @@ class MobileSessionChecks(unittest.TestCase):
                 account = service.data['accounts'][0]
                 path = Path(directory) / 'accounts' / account['id'] / 'session.json'
                 before = path.read_bytes()
+                draft = path.parent / 'dart-login.json'
+                write_json(draft, {'client': {'owner': 'teste'}, 'cookies': []})
+                draft_before = draft.read_bytes()
                 def refused(*args): raise RuntimeError('synthetic-session secret-provider-body')
                 service.mobile_validator = refused
                 with self.assertRaises(ApiError) as caught:
                     service.import_mobile_session(sid, payload())
                 self.assertNotIn('synthetic-session', str(caught.exception))
                 self.assertEqual(path.read_bytes(), before)
+                self.assertEqual(draft.read_bytes(), draft_before)
                 self.assertEqual(service.session(sid), old)
                 self.assertFalse(service.mobile_imports)
+            finally: service.close()
+
+    def test_validated_handoff_invalidates_old_browser_login_checkpoint(self):
+        with tempfile.TemporaryDirectory() as directory:
+            service = RamosService(directory, mobile_validator=settings)
+            try:
+                sid = service.data['sessions'][0]['id']
+                service.import_mobile_session(sid, payload())
+                path = next((Path(directory) / 'accounts').glob('*/session.json'))
+                draft = path.parent / 'dart-login.json'
+                write_json(draft, {'client': {'owner': 'teste', 'session': 'stale-session'}})
+                service.import_mobile_session(sid, payload())
+                self.assertFalse(draft.exists())
+                self.assertEqual(read_json(path)['authorization_data']['sessionid'], 'synthetic-session')
+                self.assertTrue(service.session(sid)['authenticated'])
             finally: service.close()
 
     def test_import_lock_prevents_parallel_delete_proxy_edit_and_worker_start(self):
