@@ -11,6 +11,7 @@ O adaptador substitui o MethodChannel Android por pipes locais. A identidade usa
 - **Sessões:** criar e escolher uma sessão abre o login no próprio site. Contas salvas podem ser selecionadas e reconectadas.
 - **2FA:** o código numérico ou a chave Base32 com espaços continua o mesmo processo e contexto. O Dart gera o TOTP no envio, ajustando seu relógio pelo cabeçalho Date do Instagram. A chave e a senha não são gravadas.
 - **Sessão salva:** o cliente confirma a conta pela API antes de reutilizar o login. Depois da autenticação, o estado é convertido localmente para o formato das ações do backend, sem um segundo login.
+- **Chave da senha:** o método Python `password_publickeys()` considera os cabeçalhos públicos do primeiro retorno de `launcher/sync/`, inclusive HTTP 401. O cliente Dart aceita essa resposta somente nessa consulta e quando há chave pública e ID válido completos; a criptografia valida a chave antes do envio da senha. Um 401 sem o par completo, 403 e 429 interrompem a tentativa. O diagnóstico registra apenas presença dos campos e categorias limitadas da mensagem do provedor.
 - **Erros:** 429, recusa de senha, contexto ausente e resposta sem sessão encerram a tentativa sem repetir automaticamente senha ou código. O diagnóstico pode ser exportado nas opções da sessão.
 - **Persistência:** identidade, cookies e estado da sessão usam o armazenamento existente, com Fernet quando `RAMOS_ENCRYPTION_KEY` está configurado. A exclusão da conta remove também o estado Dart.
 
@@ -29,6 +30,7 @@ dart analyze bin/login.dart
 dart compile exe bin/login.dart -o /tmp/ramos-login
 dart run tool/test_login.dart
 dart run tool/test_preparation.dart
+dart run tool/test_password_keys.dart
 dart run tool/test_python_parity.dart
 dart run tool/test_saved_session.dart
 dart run tool/test_totp.dart

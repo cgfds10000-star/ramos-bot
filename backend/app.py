@@ -1230,7 +1230,7 @@ class RamosHandler(BaseHTTPRequestHandler):
         self.workspace_cookie = None
         try:
             if urlsplit(self.path).path == "/api/health":
-                return self.reply(200, {"ok": True, "login_flow": "app-zip-v11-web-caa2",
+                return self.reply(200, {"ok": True, "login_flow": "app-zip-v11-web-key3",
                                         "browser_isolation": self.server.workspaces is not None,
                                         "revision": os.environ.get("RAILWAY_GIT_COMMIT_SHA", "local")})
             path = urlsplit(self.path).path

@@ -102,6 +102,45 @@ class AppWorkerTests(unittest.TestCase):
         self.assertEqual(report['origem_aac'], 'tabela_bloks')
         self.assertTrue(report['aac_presente'])
 
+    def test_launcher_401_with_public_key_continues_to_browser_two_factor(self):
+        events, directory = self.run_login('launcher_key_401')
+        self.assertTrue(events[-1]['authenticated'])
+        self.assertEqual([x['kind'] for x in events if x['type'] == 'input_required'], ['authenticator'])
+        report = read_json(directory / 'diagnostic.json')
+        self.assertTrue(report['chave_senha']['chave_recebida_com_http_401'])
+        self.assertTrue(report['chave_senha']['cabecalhos_completos'])
+        self.assertEqual(sum(x['rota'] == '/api/v1/launcher/sync/' for x in report['etapas']), 1)
+
+    def test_launcher_401_without_key_stops_and_preserves_refusal_category(self):
+        events, directory = self.run_login('launcher_no_key_401')
+        self.assertFalse(events[-1]['authenticated'])
+        self.assertFalse(any(x['type'] == 'input_required' for x in events))
+        report = read_json(directory / 'diagnostic.json')
+        self.assertFalse(report['chave_senha']['cabecalhos_completos'])
+        self.assertEqual(report['chave_senha']['mensagem_provedor'], 'aguardar_alguns_minutos')
+        self.assertEqual(len(report['etapas']), 5)
+        self.assertFalse((directory / 'session.json').exists())
+
+    def test_original_python_password_key_lookup_accepts_401_headers_once(self):
+        from instagrapi import Client
+        from instagrapi.exceptions import ClientError
+        from requests import Response
+        client = Client()
+        try:
+            response = Response()
+            response.status_code = 401
+            response._content = b'{"status":"fail","message":"login_required"}'
+            response.headers.update({'ig-set-password-encryption-pub-key': 'key',
+                'ig-set-password-encryption-key-id': '1'})
+            client.last_response = response
+            with patch.object(client, '_send_private_request', side_effect=ClientError('unauthorized')) as request:
+                self.assertEqual(client.password_publickeys(), (1, 'key'))
+                request.assert_called_once()
+                self.assertEqual(request.call_args.args[0], 'launcher/sync/')
+        finally:
+            client.private.close()
+            client.public.close()
+
     def test_missing_preparation_is_identified_and_never_requests_a_code(self):
         for name, error in [('missing_aac', 'caa_aac_ausente'),
                             ('missing_nonce', 'attestation_nonce_ausente')]:

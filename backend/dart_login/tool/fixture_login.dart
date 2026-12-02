@@ -29,6 +29,16 @@ Future<void> main() async {
     } else if (!['no_context', 'saved_user'].contains(name)) {
       if (name == 'missing_aac') replies[1] = (_, _) => ok({});
       if (name == 'missing_nonce') replies[2] = (_, _) => ok({});
+      if (name == 'launcher_key_401') {
+        replies[4] = (_, _) => WireReply(401, {'status': 'fail', 'message': 'login_required'}, {
+          'ig-set-password-encryption-pub-key': 'key',
+          'ig-set-password-encryption-key-id': '1',
+        });
+      }
+      if (name == 'launcher_no_key_401') {
+        replies[4] = (_, _) => WireReply(401,
+            {'status': 'fail', 'message': 'Please wait a few minutes before you try again.'});
+      }
       if (name == 'large_home') {
         replies[1] = (_, _) => ok({'layout': {'bloks_payload': {
           'data': [{'data': {'key': 'CAA_ACCOUNT_ACCESS_CONTEXT:aac', 'initial': 'server-aac'}}],

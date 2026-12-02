@@ -7,6 +7,7 @@ import 'package:crypto/crypto.dart' show sha256;
 
 import 'bloks_parser.dart';
 import 'caa_preparation.dart';
+import 'password_key_response.dart';
 import 'accounts_center_2fa.dart';
 import 'http_transport.dart';
 import 'totp.dart';
@@ -103,6 +104,7 @@ class LoginClient {
   String failureKind = '';
   Map<String, dynamic> _continuationShape = {};
   Map<String, dynamic> _preparationDiagnostic = {};
+  Map<String, dynamic> _passwordKeyDiagnostic = {};
   Map<String, dynamic> _accountsCenterDiagnostic = {};
   String accountsCenterMessage = '';
   bool get inspectingAccountsCenter =>
@@ -113,7 +115,7 @@ class LoginClient {
       stage != LoginStage.code &&
       stage != LoginStage.approval;
   Map<String, dynamic> diagnostic() => {
-    'revisao': 'site-caa-preparation-2',
+    'revisao': 'site-caa-password-key-3',
     'transporte': 'dart-http2',
     'protocolo_exigido': 'h2',
     'tls_minima': '1.3',
@@ -131,6 +133,7 @@ class LoginClient {
     'parser_contexto': bloksParserCapabilities(),
     if (_continuationShape.isNotEmpty) 'retorno_bloks': _continuationShape,
     if (_preparationDiagnostic.isNotEmpty) 'preparacao': _preparationDiagnostic,
+    if (_passwordKeyDiagnostic.isNotEmpty) 'chave_senha': _passwordKeyDiagnostic,
     if (_accountsCenterDiagnostic.isNotEmpty)
       'central_contas': _accountsCenterDiagnostic,
     'etapas': requestTrace
@@ -484,6 +487,7 @@ class LoginClient {
     Map<String, String> extra = const {},
     bool graphql = false,
     bool allow2fa = false,
+    bool allowPasswordKeyHeaders = false,
     bool signed = false,
     bool allowLoginRequired = false,
     bool persistReply = true,
@@ -504,6 +508,11 @@ class LoginClient {
       headers,
     );
     _lastReply = response;
+    final passwordKeyLookup = allowPasswordKeyHeaders &&
+        route == 'launcher/sync/' && host == 'i.instagram.com';
+    if (passwordKeyLookup) {
+      _passwordKeyDiagnostic = passwordKeyDiagnostic(response);
+    }
     final serverDate = response.headers['date'];
     if (serverDate != null) {
       try {
@@ -571,8 +580,19 @@ class LoginClient {
       );
     }
     if (response.status >= 300 &&
+        !(passwordKeyLookup && response.status == 401 && hasPasswordKeyHeaders(response)) &&
         !(allow2fa && response.data['two_factor_required'] == true)) {
       failureKind = 'http_${response.status}';
+      if (passwordKeyLookup) {
+        final reason = passwordKeyProviderMessage(response) == 'aguardar_alguns_minutos'
+            ? 'O Instagram pediu para aguardar alguns minutos.'
+            : 'O Instagram recusou a consulta da chave de criptografia.';
+        final detail = hasPasswordKeyHeaders(response)
+            ? 'essa resposta não permite continuar o login'
+            : 'os cabeçalhos não trouxeram uma chave completa';
+        throw LoginFailure('$reason HTTP ${response.status}; $detail. '
+            'A senha e o código 2FA não foram enviados. Exporte o diagnóstico.');
+      }
       final kind = response.data['error_type'];
       final safe =
           kind is String && RegExp(r'^[A-Za-z0-9_.-]{1,80}$').hasMatch(kind)
@@ -581,6 +601,14 @@ class LoginClient {
       throw LoginFailure(
         'O Instagram recusou esta etapa (HTTP ${response.status}$safe). Nenhuma etapa foi repetida.',
       );
+    }
+    if (passwordKeyLookup && hasPasswordKeyHeaders(response) &&
+        (response.status < 300 || response.status == 401)) {
+      _passwordKeyDiagnostic['chave_recebida_com_http_401'] = response.status == 401;
+      if (response.status == 401) {
+        _log('Chave pública de criptografia recebida nos cabeçalhos; continuando o login.');
+      }
+      return response;
     }
     if (!response.isJsonObject) {
       failureKind = 'resposta_sem_json';
@@ -844,6 +872,7 @@ class LoginClient {
     username = user.trim();
     _passwordNonAscii = password.codeUnits.any((unit) => unit > 127);
     _preparationDiagnostic = {};
+    _passwordKeyDiagnostic = {};
     if (_csrf.isEmpty) {
       const symbols =
           'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
@@ -984,14 +1013,14 @@ class LoginClient {
     final keys = await _request('launcher/sync/', {
       'id': _identity['uuid']!,
       'server_config_retrieval': '1',
-    }, signed: true);
+    }, signed: true, allowPasswordKeyHeaders: true);
     final publicKey = keys.headers['ig-set-password-encryption-pub-key'];
     final keyId = keys.headers['ig-set-password-encryption-key-id'];
-    if (publicKey == null || keyId == null)
+    if (!hasPasswordKeyHeaders(keys))
       throw LoginFailure(
         'O servidor nao devolveu a chave para criptografar a senha.',
       );
-    _encrypted = await crypto.encrypt(password, publicKey, keyId);
+    _encrypted = await crypto.encrypt(password, publicKey!, keyId!);
     final result = await _step('login');
     _encrypted = '';
     await _continue(result);
@@ -1384,6 +1413,7 @@ class LoginClient {
     failureKind = '';
     _continuationShape = {};
     _preparationDiagnostic = {};
+    _passwordKeyDiagnostic = {};
     _set(
       LoginStage.credentials,
       'Entre para testar o login Android e o codigo 2FA.',

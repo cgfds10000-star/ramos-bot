@@ -16,12 +16,16 @@
   },
   "site_patches": {
     "lib/auth/login_client.dart": {
-      "sha256": "70e024b36a699acf35d0be47e6e1e3477cf0a4022c4fe10553ae6782ae1cee96",
-      "reason": "Read canonical AAC state before bounded layout traversal; report missing preparation fields."
+      "sha256": "ba17939659e64111945ec84b9f8af87329a2ee91b90d9b6b47a3ab45837bbf97",
+      "reason": "Match Python password_publickeys for launcher public headers on HTTP 401; preserve bounded refusal metadata."
     },
     "lib/auth/caa_preparation.dart": {
       "sha256": "8de30ae5e4fcbefb6937d64f8318e6459592556619330cf8e00f57eb3c78325e",
       "reason": "Read canonical AAC state before bounded layout traversal; report missing preparation fields."
+    },
+    "lib/auth/password_key_response.dart": {
+      "sha256": "99da8ebe41a43d3f057dbf23ecd4f57cb0df466c0330e79f676d8b5fc8fcf4e6",
+      "reason": "Match Python password_publickeys for launcher public headers on HTTP 401; preserve bounded refusal metadata."
     }
   }
 }
