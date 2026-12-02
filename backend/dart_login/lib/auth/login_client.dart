@@ -6,6 +6,7 @@ import 'dart:math';
 import 'package:crypto/crypto.dart' show sha256;
 
 import 'bloks_parser.dart';
+import 'caa_preparation.dart';
 import 'accounts_center_2fa.dart';
 import 'http_transport.dart';
 import 'totp.dart';
@@ -101,6 +102,7 @@ class LoginClient {
   final List<Map<String, dynamic>> requestTrace = [];
   String failureKind = '';
   Map<String, dynamic> _continuationShape = {};
+  Map<String, dynamic> _preparationDiagnostic = {};
   Map<String, dynamic> _accountsCenterDiagnostic = {};
   String accountsCenterMessage = '';
   bool get inspectingAccountsCenter =>
@@ -111,7 +113,7 @@ class LoginClient {
       stage != LoginStage.code &&
       stage != LoginStage.approval;
   Map<String, dynamic> diagnostic() => {
-    'revisao': 'flutter-caa-http2-5',
+    'revisao': 'site-caa-preparation-2',
     'transporte': 'dart-http2',
     'protocolo_exigido': 'h2',
     'tls_minima': '1.3',
@@ -128,6 +130,7 @@ class LoginClient {
           .inSeconds,
     'parser_contexto': bloksParserCapabilities(),
     if (_continuationShape.isNotEmpty) 'retorno_bloks': _continuationShape,
+    if (_preparationDiagnostic.isNotEmpty) 'preparacao': _preparationDiagnostic,
     if (_accountsCenterDiagnostic.isNotEmpty)
       'central_contas': _accountsCenterDiagnostic,
     'etapas': requestTrace
@@ -840,6 +843,7 @@ class LoginClient {
     _owner = user.trim();
     username = user.trim();
     _passwordNonAscii = password.codeUnits.any((unit) => unit > 127);
+    _preparationDiagnostic = {};
     if (_csrf.isEmpty) {
       const symbols =
           'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
@@ -941,22 +945,14 @@ class LoginClient {
       _log('Registro do dispositivo preservado da tentativa anterior.');
     }
     final home = await _step('home');
-    _aac = '';
-    for (final v in responseValues(home).whereType<Map>()) {
-      if (v['key'] != 'CAA_ACCOUNT_ACCESS_CONTEXT:aac') continue;
-      if (v['initial'] is String && (v['initial'] as String).isNotEmpty) {
-        _aac = v['initial'] as String;
-        break;
-      }
-      final lispy = v['initial_lispy'];
-      if (lispy is String) {
-        final start = lispy.indexOf('"');
-        if (start >= 0) {
-          final parsed = LiteralParser(lispy, start).read();
-          if (parsed is String) _aac = parsed;
-        }
-      }
-    }
+    _preparationDiagnostic = {
+      'tela_caa': bloksContinuationDiagnostic(home),
+      'senha_enviada_durante_preparacao': false,
+      'codigo_2fa_enviado_durante_preparacao': false,
+    };
+    final access = readCaaAccessContext(home);
+    _aac = access.value;
+    _preparationDiagnostic.addAll(access.diagnostic());
     final nonce = await _request(
       'attestation/create_android_keystore/',
       {'app_scoped_device_id': _identity['uuid']!, 'key_hash': ''},
@@ -965,11 +961,25 @@ class LoginClient {
         'X-FB-Friendly-Name': 'IgApi: attestation/create_android_keystore/',
       },
     );
-    _nonce = nonce.data['challenge_nonce']?.toString() ?? '';
-    if (_aac.isEmpty || _nonce.isEmpty)
+    _nonce = readAttestationNonce(nonce.data);
+    _preparationDiagnostic.addAll({
+      'nonce_presente': _nonce.isNotEmpty,
+      'nonce_campo_presente': nonce.data.containsKey('challenge_nonce'),
+      'nonce_tipo_texto': nonce.data['challenge_nonce'] is String,
+      'atestado': bloksContinuationDiagnostic(nonce.data),
+    });
+    if (_aac.isEmpty || _nonce.isEmpty) {
+      failureKind = _aac.isEmpty && _nonce.isEmpty
+          ? 'caa_preparacao_incompleta'
+          : _aac.isEmpty ? 'caa_aac_ausente' : 'attestation_nonce_ausente';
+      final missing = _aac.isEmpty && _nonce.isEmpty
+          ? 'o contexto CAA (AAC) e o nonce do dispositivo'
+          : _aac.isEmpty ? 'o contexto CAA (AAC)' : 'o nonce do dispositivo';
       throw LoginFailure(
-        'A preparacao CAA nao devolveu o contexto e o nonce necessarios.',
+        'O Instagram não forneceu $missing na preparação. '
+        'A senha e o código 2FA não foram enviados. Exporte o diagnóstico.',
       );
+    }
     await _step('oauth');
     final keys = await _request('launcher/sync/', {
       'id': _identity['uuid']!,
@@ -1373,6 +1383,7 @@ class LoginClient {
     requestTrace.clear();
     failureKind = '';
     _continuationShape = {};
+    _preparationDiagnostic = {};
     _set(
       LoginStage.credentials,
       'Entre para testar o login Android e o codigo 2FA.',

@@ -4,7 +4,7 @@ Painel React com backend Python e login completo no navegador. Abra uma sessão 
 
 ## Login do ZIP no site
 
-O Docker compila `backend/dart_login/bin/login.dart` em `/app/bin/ramos-login`. O worker usa esse processo para login; a ordem das APIs, os templates, o parser Bloks, o transporte HTTP/2 e a geração TOTP vêm diretamente de `RamosBot-Dart-Bloks-v11(1).zip`. Os 12 arquivos de protocolo/apoio e templates são cópias sem alteração, verificáveis em `backend/dart_login/source-sha256.json`.
+O Docker compila `backend/dart_login/bin/login.dart` em `/app/bin/ramos-login`. O worker usa esse processo para login; a ordem das APIs, os templates, o parser Bloks, o transporte HTTP/2 e a geração TOTP vêm diretamente de `RamosBot-Dart-Bloks-v11(1).zip`. As referências originais do ZIP e as correções do site estão registradas em `backend/dart_login/source-sha256.json`. O cliente mantém a ordem e os campos das APIs; a leitura do AAC usa primeiro `layout.bloks_payload.data`, como o Python, para evitar que uma tela grande esgote o limite da busca genérica.
 
 O adaptador substitui o MethodChannel Android por pipes locais. A identidade usa secp256r1, assinaturas DER e o envelope USDID equivalente ao Kotlin do ZIP; a senha usa RSA/PKCS1 e AES-256-GCM no mesmo formato. O padrão segue `LocalLogin.authenticatorOnly=true`. O backend continua aceitando o modo `auto` para clientes que o selecionarem.
 
@@ -28,6 +28,7 @@ dart pub get --enforce-lockfile
 dart analyze bin/login.dart
 dart compile exe bin/login.dart -o /tmp/ramos-login
 dart run tool/test_login.dart
+dart run tool/test_preparation.dart
 dart run tool/test_python_parity.dart
 dart run tool/test_saved_session.dart
 dart run tool/test_totp.dart

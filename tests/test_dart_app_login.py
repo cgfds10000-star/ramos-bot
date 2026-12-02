@@ -95,6 +95,25 @@ class AppWorkerTests(unittest.TestCase):
         events, _ = self.run_login('secret_user', {'secret': 'JBSW Y3DP EHPK 3PXP'})
         self.assertTrue(events[-1]['authenticated'])
 
+    def test_large_homepage_still_reaches_browser_two_factor(self):
+        events, directory = self.run_login('large_home')
+        self.assertTrue(events[-1]['authenticated'])
+        report = read_json(directory / 'diagnostic.json')['preparacao']
+        self.assertEqual(report['origem_aac'], 'tabela_bloks')
+        self.assertTrue(report['aac_presente'])
+
+    def test_missing_preparation_is_identified_and_never_requests_a_code(self):
+        for name, error in [('missing_aac', 'caa_aac_ausente'),
+                            ('missing_nonce', 'attestation_nonce_ausente')]:
+            with self.subTest(name=name):
+                events, directory = self.run_login(name)
+                self.assertFalse(events[-1]['authenticated'])
+                self.assertFalse(any(x['type'] == 'input_required' for x in events))
+                report = read_json(directory / 'diagnostic.json')
+                self.assertEqual(report['erro'], error)
+                self.assertEqual(len(report['etapas']), 3)
+                self.assertFalse((directory / 'session.json').exists())
+
     def test_http_429_and_unknown_context_stop_without_success_or_session(self):
         for name in ['limit_user', 'no_context']:
             with self.subTest(name=name):

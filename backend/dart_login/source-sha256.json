@@ -13,5 +13,15 @@
     "lib/auth/web_diagnostics.dart": "6c6fbaaa0d1622344b09e6d4c82720f379c6f75eb78a5dc09043f15f712d10d5",
     "lib/auth/web_session_transport.dart": "6b71627cbf282cd56dc74e3583c26f50b5a44ac8e327fa7e9bcdf182cbf3b0fd",
     "assets/login_payloads.json": "e74d7c2556f3c54295dac8b152466115a08ac50ae04af2723343a2e450d0d723"
+  },
+  "site_patches": {
+    "lib/auth/login_client.dart": {
+      "sha256": "70e024b36a699acf35d0be47e6e1e3477cf0a4022c4fe10553ae6782ae1cee96",
+      "reason": "Read canonical AAC state before bounded layout traversal; report missing preparation fields."
+    },
+    "lib/auth/caa_preparation.dart": {
+      "sha256": "8de30ae5e4fcbefb6937d64f8318e6459592556619330cf8e00f57eb3c78325e",
+      "reason": "Read canonical AAC state before bounded layout traversal; report missing preparation fields."
+    }
   }
 }

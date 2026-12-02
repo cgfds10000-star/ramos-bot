@@ -27,6 +27,14 @@ Future<void> main() async {
     if (name == 'limit_user') {
       replies[0] = (p, b) => WireReply(429, {}, {'retry-after': '60'}, false);
     } else if (!['no_context', 'saved_user'].contains(name)) {
+      if (name == 'missing_aac') replies[1] = (_, _) => ok({});
+      if (name == 'missing_nonce') replies[2] = (_, _) => ok({});
+      if (name == 'large_home') {
+        replies[1] = (_, _) => ok({'layout': {'bloks_payload': {
+          'data': [{'data': {'key': 'CAA_ACCOUNT_ACCESS_CONTEXT:aac', 'initial': 'server-aac'}}],
+          'tree': List.filled(65000, 0),
+        }}});
+      }
       for (var i = 0; i < 4; i++) replies.add((p, b) => ok({}));
       replies.add((p, b) {
         if (!p.contains('verify_code')) throw StateError('verify order');
