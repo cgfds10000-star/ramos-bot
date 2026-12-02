@@ -50,7 +50,7 @@ export function parseCommand(input) {
   const parts = tokens.map(value => /^['"]/.test(value) ? value.slice(1, -1) : value);
   const command = (parts.shift() || '').toLowerCase();
   if (!command) return null;
-  if (['ajuda', 'help', 'limpar', 'clear', 'status', 'login', 'sair'].includes(command)) {
+  if (['ajuda', 'help', 'limpar', 'clear', 'status', 'sair'].includes(command)) {
     if (parts.length) throw new Error('Esse comando não recebe argumentos.');
     return { command };
   }

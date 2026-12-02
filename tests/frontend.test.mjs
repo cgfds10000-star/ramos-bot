@@ -5,7 +5,7 @@ import { RamosApi, parseCommand, selectSession, sessionBusy } from '../src/api.j
 test('terminal aceita somente comandos previstos e não executa shell', () => {
   assert.deepEqual(parseCommand('buscar "Carlos Farias" --limite 20'), { command: 'buscar', target: 'Carlos Farias', limit: 20 });
   assert.deepEqual(parseCommand('perfil @carlos'), { command: 'perfil', target: '@carlos', limit: 10 });
-  for (const text of ['rm -rf /', 'curl example.com', 'buscar x --limite 0', 'buscar x --limite 2.5', 'perfil um dois', 'status x', 'curtir']) {
+  for (const text of ['login', 'rm -rf /', 'curl example.com', 'buscar x --limite 0', 'buscar x --limite 2.5', 'perfil um dois', 'status x', 'curtir']) {
     assert.throws(() => parseCommand(text));
   }
   assert.equal(parseCommand('  '), null);

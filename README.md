@@ -1,54 +1,26 @@
 # Ramos Bot · Site
 
-Painel React com backend Python e login completo no navegador. Abra uma sessão para informar usuário, senha e código 2FA. Nenhum aplicativo, celular conectado ou programa no PC é necessário para usar o site publicado.
+Painel React com backend Python. O formulário de login adicionado ao site foi removido, incluindo os campos de usuário, senha e 2FA. Criar ou abrir uma sessão não abre mais esse formulário. As rotas antigas de login e de envio de código retornam HTTP 410. As contas e sessões existentes são preservadas.
 
-## Login do ZIP no site
+O estado atual pode ser conferido em `/api/health`: `browser_login: false`. O motor existente permanece para compatibilidade com as rotinas internas de sessão salva; não há entrada de credenciais no site.
 
-O Docker compila `backend/dart_login/bin/login.dart` em `/app/bin/ramos-login`. O worker usa esse processo para login; a ordem das APIs, os templates, o parser Bloks, o transporte HTTP/2 e a geração TOTP vêm diretamente de `RamosBot-Dart-Bloks-v11(1).zip`. As referências originais do ZIP e as correções do site estão registradas em `backend/dart_login/source-sha256.json`. O cliente mantém a ordem e os campos das APIs; a leitura do AAC usa primeiro `layout.bloks_payload.data`, como o Python, para evitar que uma tela grande esgote o limite da busca genérica.
+## Sessões
 
-O adaptador substitui o MethodChannel Android por pipes locais. A identidade usa secp256r1, assinaturas DER e o envelope USDID equivalente ao Kotlin do ZIP; a senha usa RSA/PKCS1 e AES-256-GCM no mesmo formato. O padrão segue `LocalLogin.authenticatorOnly=true`. O backend continua aceitando o modo `auto` para clientes que o selecionarem.
+Abrir uma sessão mostra suas opções. Minhas contas lista as contas já salvas. Os campos e componentes do formulário de login foram retirados da interface, incluindo a verificação 2FA e o atalho para abrir o login no app. O painel não envia mais usuário, senha ou código para autenticação.
 
-- **Sessões:** criar e escolher uma sessão abre o login no próprio site. Contas salvas podem ser selecionadas e reconectadas.
-- **2FA:** o código numérico ou a chave Base32 com espaços continua o mesmo processo e contexto. O Dart gera o TOTP no envio, ajustando seu relógio pelo cabeçalho Date do Instagram. A chave e a senha não são gravadas.
-- **Sessão salva:** o cliente confirma a conta pela API antes de reutilizar o login. Uma sessão confirmada mais recente substitui um checkpoint Dart incompleto ou divergente; seus cookies e IDs de dispositivo são restaurados juntos. Uma importação validada invalida o checkpoint anterior. Depois da autenticação, o estado é convertido localmente para o formato das ações do backend, sem um segundo login.
-- **Chave da senha:** o método Python `password_publickeys()` considera os cabeçalhos públicos do primeiro retorno de `launcher/sync/`, inclusive HTTP 401. O cliente Dart aceita essa resposta somente nessa consulta e quando há chave pública e ID válido completos; a criptografia valida a chave antes do envio da senha. Um 401 sem o par completo, 403 e 429 interrompem a tentativa. O diagnóstico registra apenas presença dos campos e categorias limitadas da mensagem do provedor.
-- **Erros:** 429, recusa de senha, contexto ausente e resposta sem sessão encerram a tentativa sem repetir automaticamente senha ou código. O diagnóstico pode ser exportado nas opções da sessão.
-- **Persistência:** identidade, cookies e estado da sessão usam o armazenamento existente, com Fernet quando `RAMOS_ENCRYPTION_KEY` está configurado. A exclusão da conta remove também o estado Dart.
-
-A conexão direta usa o transporte original do app: HTTP/2, ALPN h2 e TLS mínimo 1.3. Se houver um proxy escolhido, todas as chamadas continuam por ele usando requests, mantendo a mesma sequência e os mesmos campos da API; esse caminho não reproduz o transporte TLS do app. O servidor usa sua própria chave privada em lugar do Android Keystore. Portanto, protocolo igual não garante a mesma decisão do Instagram sobre uma origem de servidor.
-
-O fluxo `app-zip-v11-web-session4` corrige a restauração da sessão e registra `origem_estado` no diagnóstico, sem incluir cookies ou credenciais. A correção não altera chamadas de uma tentativa nova. Nos diagnósticos recebidos com `chave_senha.mensagem_provedor=aguardar_alguns_minutos`, `launcher/sync/` retornou HTTP 401 sem chave pública; a senha e o código 2FA ainda não tinham sido enviados. Esse retorno não foi reproduzido em uma autenticação real nos testes locais.
-
-O Docker define `RAMOS_DART_LOGIN=/app/bin/ramos-login`. Sem essa variável, o desenvolvimento local mantém o login Python anterior. O executável `RAMOS_DART_TRANSPORT=/app/bin/ramos-h2` continua disponível para as ações autenticadas existentes. O app em `mobile/` é um cliente opcional legado; o site não depende dele.
+As rotas antigas `/sessions/:id/login` e `/sessions/:id/input` retornam HTTP 410. As rotinas internas de validação de sessão salva, as ações autenticadas e a sincronização de sessões existentes continuam disponíveis.
 
 ## Validação
 
-As regressões usam contas e respostas sintéticas, sem autenticar uma conta real. Incluem a comparação de 10 ou 11 chamadas com o oráculo Python, nas variantes auto, SMS, backup e autenticador; o processo web completo; códigos e chaves agrupadas; identidade e envelope criptográfico; persistência e sessão salva; 429 e contexto ausente. O transporte também é testado contra um servidor local TLS/HTTP2.
-
 ```bash
-cd backend/dart_login
-dart pub get --enforce-lockfile
-dart analyze bin/login.dart
-dart compile exe bin/login.dart -o /tmp/ramos-login
-dart run tool/test_login.dart
-dart run tool/test_preparation.dart
-dart run tool/test_password_keys.dart
-dart run tool/test_python_parity.dart
-dart run tool/test_saved_session.dart
-dart run tool/test_totp.dart
-dart compile exe tool/fixture_login.dart -o /tmp/ramos-login-fixture
-cd ../dart_transport
-dart pub get --enforce-lockfile
-dart compile exe bin/bridge.dart -o /tmp/ramos-h2
-cd ../..
-RAMOS_TEST_APP_LOGIN=/tmp/ramos-login-fixture RAMOS_TEST_DART_TRANSPORT=/tmp/ramos-h2 python -m unittest discover -s tests -v
+python -m unittest discover -s tests -p test_browser_login_removed.py
 npm test
 npm run build
 ```
 
 ## Fila do Viralize em Macros
 
-1. Conecte suas contas do Instagram em **Sessões**. Abra **Macros**, informe o token do Viralize (`vzs_…`), selecione as sessões conectadas e clique em **Aplicar plugin**.
+1. Com uma sessão já autenticada, abra **Macros**, informe o token do Viralize (`vzs_…`), selecione as sessões conectadas e clique em **Aplicar plugin**.
 2. Escolha **Seguir perfis**, **Curtir publicações** ou **Seguir e curtir**, o limite da rodada e o **Ritmo das ações**, e clique em **Iniciar**. Cada sessão processa uma tarefa por vez, até o limite escolhido. Se já houver uma ação pendente, ela é retomada em vez de aceitar outra oferta. No modo contínuo, uma fila vazia mantém o executor aguardando novas tarefas.
 3. O executor Python usa o perfil ou a publicação da tarefa. O Viralize só recebe a ação para análise após a confirmação do Instagram. Solicitações pendentes, curtidas que já existiam e ações inconclusivas não são enviadas. A recompensa depende da análise do Viralize.
 4. **Pular tarefa** aparece quando é possível ignorar a oferta ou encerrar a ação aceita. **Interromper** cancela a rodada quando possível; não desfaz solicitações já enviadas. O andamento aparece na aba Logs, com horário, descrição e identificação da sessão.

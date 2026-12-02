@@ -292,7 +292,7 @@ class RamosService:
                        stop=False, stop_event=threading.Event())
             self.viralize_runs[session_id] = run
         self.save()
-        self.log(None, "info", "Ramos Bot iniciado. Selecione uma sessão para conectar sua conta.")
+        self.log(None, "info", "Ramos Bot iniciado. Gerencie suas sessões pelo painel.")
 
     @staticmethod
     def new_session(name="Sessão 1"):
@@ -1017,16 +1017,14 @@ class RamosService:
                     self.data["sessions"] = [s for s in self.data["sessions"] if s["id"] != session_id]
                 elif len(route) == 3 and method == "POST":
                     action = route[2]
-                    if action == "login":
-                        return self.start(session_id, {**body, "mode": "login"})
+                    if action in {'login', 'input'}:
+                        raise ApiError('O formulário de login foi removido do site.', 410)
                     if action == "command":
                         return self.start(session_id, {**body, "mode": "command"})
                     if action == "macro":
                         return self.start(session_id, {**body, "mode": "macro"})
                     if action in {"stop", "disconnect"}:
                         self.cancel(session_id, disconnect=action == "disconnect")
-                    elif action == "input":
-                        self.submit_input(session_id, body)
                     else:
                         raise ApiError("Operação não encontrada.", 404)
                 else:
@@ -1232,7 +1230,7 @@ class RamosHandler(BaseHTTPRequestHandler):
         self.workspace_cookie = None
         try:
             if urlsplit(self.path).path == "/api/health":
-                return self.reply(200, {"ok": True, "login_flow": "app-zip-v11-web-session4",
+                return self.reply(200, {"ok": True, "login_flow": "browser-login-removed-v1", "browser_login": False,
                                         "browser_isolation": self.server.workspaces is not None,
                                         "revision": os.environ.get("RAILWAY_GIT_COMMIT_SHA", "local")})
             path = urlsplit(self.path).path
