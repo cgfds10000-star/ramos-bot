@@ -363,6 +363,7 @@ class WorkerProtocolChecks(unittest.TestCase):
         harness = harness.replace('with ExitStack() as stack:', 'with ExitStack() as stack:\n    stack.enter_context(patch.object(core.time, "time", return_value=1111111111))')
         with tempfile.TemporaryDirectory() as directory:
             service = RamosService(directory, worker_command=[sys.executable, '-u', '-c', harness], dependency_check=lambda: True)
+            service.data['settings']['two_factor_method'] = 'auto'
             try:
                 sid = service.data['sessions'][0]['id']
                 service.start(sid, {'mode': 'login', 'username': 'teste', 'password': 'synthetic-password'})
@@ -391,6 +392,7 @@ class WorkerProtocolChecks(unittest.TestCase):
         import time
         with tempfile.TemporaryDirectory() as directory:
             service = RamosService(directory, worker_command=[sys.executable, '-u', '-c', WORKER_HARNESS], dependency_check=lambda: True)
+            service.data['settings']['two_factor_method'] = 'auto'
             try:
                 sid = service.data['sessions'][0]['id']
                 service.start(sid, {'mode': 'login', 'username': 'teste', 'password': 'synthetic-password', 'verification_code': '003754'})
@@ -417,6 +419,7 @@ class WorkerProtocolChecks(unittest.TestCase):
         import time
         with tempfile.TemporaryDirectory() as directory:
             service = RamosService(directory, worker_command=[sys.executable, '-u', '-c', WORKER_HARNESS], dependency_check=lambda: True)
+            service.data['settings']['two_factor_method'] = 'auto'
             try:
                 sid = service.data['sessions'][0]['id']
                 service.start(sid, {'mode': 'login', 'username': 'teste', 'password': 'synthetic-password'})

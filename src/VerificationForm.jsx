@@ -80,7 +80,7 @@ export default function VerificationForm({api, sessionId, challenge, pending, on
         <output aria-label="Código 2FA gerado">{preview.code}</output>
         <span className="verification-totp-validity">Ativo · {preview.remaining}s</span>
       </div>}
-      <p className="verification-hint" aria-live="polite">{sent ? 'Código enviado. Aguardando o Instagram…' : sending ? 'Preparando e enviando o código 2FA…' : kind === 'secret' ? 'Ao confirmar, o Railway gera o codigo no momento do envio. A chave nao e salva.' : 'Digite o codigo solicitado e toque em Confirmar.'}</p>
+      <p className="verification-hint" aria-live="polite">{sent ? 'Código enviado. Aguardando o Instagram…' : sending ? 'Preparando e enviando o código 2FA…' : kind === 'secret' ? 'Ao confirmar, o código é gerado no momento do envio. A chave não é salva.' : 'Digite o codigo solicitado e toque em Confirmar.'}</p>
       {error && <div className="error-banner" role="alert">{error}</div>}
     </div>
   </form>;

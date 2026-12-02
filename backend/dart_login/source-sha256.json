@@ -1,0 +1,17 @@
+{
+  "source": "RamosBot-Dart-Bloks-v11(1).zip",
+  "sha256": {
+    "lib/auth/account_actions_client.dart": "7109462a8d9d88f7470fdafb8cbd29916171ed72c0cae9df7f8ed1e44905df88",
+    "lib/auth/account_security_client.dart": "82ff2f72008bd24da900b2b7ff7f517a2ab0189bd81630862072a45c6da14223",
+    "lib/auth/accounts_center_2fa.dart": "4cd6aa8086bd4d6339c0363bd5997ea586dc87e197a913973957aa3eb2e2cc32",
+    "lib/auth/bloks_parser.dart": "e55db7080963a18c67c9e58b49e052059aa3f5e8b86cbee3a9d59a7a1b8f50f4",
+    "lib/auth/http2_transport.dart": "47083af7f6f8613eca7568cac658a5904f0263f3f337aef4a8d183641b081497",
+    "lib/auth/http_transport.dart": "3558d476e0bf0fb7895d27531fea53bfb295c7f376126c214379e312ecdacb8a",
+    "lib/auth/login_client.dart": "87145dc50c43927cd49944d078ba8363aaefe2e65db0531b0dd8a394e63cc01c",
+    "lib/auth/totp.dart": "1f94b7528945a4e9667c895867fdd671c2bad2c2bfcc18ad1f1a6c16b980ee9b",
+    "lib/auth/web_cookie_jar.dart": "9ecb9c7e059cb42a183119e0a6919fa4d8183a26832e30839e8140f43bbd62b4",
+    "lib/auth/web_diagnostics.dart": "6c6fbaaa0d1622344b09e6d4c82720f379c6f75eb78a5dc09043f15f712d10d5",
+    "lib/auth/web_session_transport.dart": "6b71627cbf282cd56dc74e3583c26f50b5a44ac8e327fa7e9bcdf182cbf3b0fd",
+    "assets/login_payloads.json": "e74d7c2556f3c54295dac8b152466115a08ac50ae04af2723343a2e450d0d723"
+  }
+}

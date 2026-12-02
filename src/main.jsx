@@ -5,6 +5,7 @@ import { RamosApi, parseCommand, selectSession, sessionBusy, executionActive } f
 import MacrosPage from './MacrosPage.jsx';
 import LogsPage from './LogsPage.jsx';
 import ProxyPage from './ProxyPage.jsx';
+import BrowserLogin from './BrowserLogin.jsx';
 import {formatLogTime} from './logs.js';
 import {appMessage, isNativeApp} from './mobile.js';
 import {createStateFeed, isStateSnapshot} from './state-sync.js';
@@ -137,12 +138,16 @@ function App() {
   function openPanel(value) {
     setError('');
     if (value === 'accounts') {
-      setPanel(null);
-      if (!appMessage({action: 'accounts'})) setToast('Gerencie suas contas pela bolinha de contas no aplicativo.');
+      setPanel('login');
       return;
     }
     if (['macros', 'logs', 'proxy', 'settings'].includes(value)) { setPage(value); setPanel(null); return; }
     setPanel(value);
+  }
+
+  async function newSession() {
+    const result = await act(() => api.post('/sessions'));
+    if (result) { setSelected(result.session_id); setPanel('login'); }
   }
 
   function downloadJson(value, name) {
@@ -209,10 +214,10 @@ function App() {
       </section>
 
       <section className="sessions-home">
-        <div className="sessions-heading"><h2><Monitor size={23}/>Minhas Sessões <span>({state.sessions.length})</span></h2><span className={`connection ${online ? 'is-online' : ''}`}><i/>{checking ? 'Conectando' : online ? 'Online' : 'Offline'}</span></div>
+        <div className="sessions-heading"><h2><Monitor size={23}/>Minhas Sessões <span>({state.sessions.length})</span></h2><IconButton label="Nova sessão" disabled={!online || pending} onClick={newSession}><Plus size={21}/></IconButton><span className={`connection ${online ? 'is-online' : ''}`}><i/>{checking ? 'Conectando' : online ? 'Online' : 'Offline'}</span></div>
         <label className="session-search"><Search size={20}/><input aria-label="Buscar sessão" placeholder="Buscar sessão..." value={filter} onChange={event => setFilter(event.target.value)}/></label>
         <div className="session-list">{state.sessions.filter(item => item.name.toLowerCase().includes(filter.toLowerCase())).map(item => <div className="session-row" key={item.id}>
-          <button className="session-open" onClick={() => setSelected(item.id)} aria-pressed={selected === item.id}><strong>{item.name}</strong><span>{item.authenticated ? <><Instagram size={14}/>@{state.accounts.find(value => value.id === item.account_id)?.username}</> : <><CalendarDays size={14}/>{item.created_at ? 'Criada em ' + new Date(item.created_at).toLocaleDateString('pt-BR') + ' às ' + new Date(item.created_at).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}) : 'Pronta para conectar'}</>}</span></button>
+          <button className="session-open" onClick={() => { setSelected(item.id); setPanel('login'); }} aria-pressed={selected === item.id}><strong>{item.name}</strong><span>{item.authenticated ? <><Instagram size={14}/>@{state.accounts.find(value => value.id === item.account_id)?.username}</> : <><CalendarDays size={14}/>{item.created_at ? 'Criada em ' + new Date(item.created_at).toLocaleDateString('pt-BR') + ' às ' + new Date(item.created_at).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}) : 'Pronta para conectar'}</>}</span></button>
           <span className={`session-pill ${item.authenticated ? 'active' : sessionBusy(item) ? 'working' : ''}`}><i/>{item.authenticated ? 'Ativa' : sessionBusy(item) ? (item.status === 'awaiting_input' ? '2FA' : 'Em uso') : 'Pronta'}</span>
         </div>)}{filter && !state.sessions.some(item => item.name.toLowerCase().includes(filter.toLowerCase())) && <p className="search-empty">Nenhuma sessão encontrada.</p>}</div>
 
@@ -224,12 +229,13 @@ function App() {
 
     <nav className="bottom-nav" aria-label="Ferramentas" inert={Boolean(panel)}><button className={!panel && page === 'sessions' ? 'active' : ''} aria-current={!panel && page === 'sessions' ? 'page' : undefined} onClick={() => { setPanel(null); setPage('sessions'); }}><Monitor size={24}/><span>Sessões</span></button><button className={!panel && page === 'proxy' ? 'active' : ''} aria-current={!panel && page === 'proxy' ? 'page' : undefined} onClick={() => openPanel('proxy')}><ShieldCheck size={24}/><span>Proxy</span></button><button className={!panel && page === 'macros' ? 'active' : ''} aria-current={!panel && page === 'macros' ? 'page' : undefined} onClick={() => openPanel('macros')}><Bot size={24}/><span>Macros</span></button><button className={!panel && page === 'logs' ? 'active' : ''} aria-current={!panel && page === 'logs' ? 'page' : undefined} onClick={() => openPanel('logs')}><List size={24}/><span>Logs</span></button><button className={!panel && page === 'settings' ? 'active' : ''} aria-current={!panel && page === 'settings' ? 'page' : undefined} onClick={() => openPanel('settings')}><Settings size={24}/><span>Config.</span></button></nav>
 
-    {panel && <div className="modal-backdrop" onClick={event => { if (event.target === event.currentTarget) setPanel(null); }} onKeyDown={event => { if (event.key === 'Escape') setPanel(null); }}><section className="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" tabIndex={-1} ref={node => { if (node && !node.contains(document.activeElement)) node.focus(); }}><div className="modal-header"><div><span className="eyebrow">RAMOS BOT</span><h2 id="modal-title">{title}</h2></div><IconButton label="Fechar" onClick={() => setPanel(null)}><X size={22}/></IconButton></div>
+    {panel && panel !== 'login' && <div className="modal-backdrop" onClick={event => { if (event.target === event.currentTarget) setPanel(null); }} onKeyDown={event => { if (event.key === 'Escape') setPanel(null); }}><section className="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" tabIndex={-1} ref={node => { if (node && !node.contains(document.activeElement)) node.focus(); }}><div className="modal-header"><div><span className="eyebrow">RAMOS BOT</span><h2 id="modal-title">{title}</h2></div><IconButton label="Fechar" onClick={() => setPanel(null)}><X size={22}/></IconButton></div>
       {panel === 'command-macros' && <><p className="panel-intro">Salve uma sequência de comandos. Ela só será executada quando você tocar em Iniciar.</p><div className="item-list">{state.macros.map(item => <div className="list-item" key={item.id}><span className="avatar"><Workflow size={20}/></span><div><strong>{item.name}</strong><small>{item.steps.length} comando{item.steps.length > 1 ? 's' : ''}</small></div><button className="text-button" disabled={!online || !session?.authenticated || busy || pending} onClick={async () => { const result = await act(() => api.post(`/sessions/${session.id}/macro`, { macro_id: item.id })); if (result) setPanel(null); }}>Iniciar</button><IconButton label={'Excluir macro ' + item.name} disabled={!online || pending} onClick={() => act(() => api.remove(`/macros/${item.id}`))}><Trash2 size={16}/></IconButton></div>)}{!state.macros.length && <div className="empty-state"><Workflow size={27}/><strong>Sua primeira macro</strong><p>Organize seus comandos em uma sequência.</p></div>}</div><form className="panel-form" onSubmit={saveMacro}><label>Nome<input value={macroName} onChange={event => setMacroName(event.target.value)} placeholder="Consultar perfis" maxLength={60} required/></label><label>Comandos<textarea rows={4} value={macroText} onChange={event => setMacroText(event.target.value)} placeholder={'perfil usuario\nbuscar "nome" --limite 5'} required/></label><span className="form-note">Um comando por linha, até 20 comandos.</span><button className="primary-button" disabled={!online || pending}><Plus size={17}/>Salvar macro</button></form></>}
       {panel === 'menu' && <div className="menu-list">{session && (busy || session.authenticated) && <button onClick={async () => { const result = await act(() => api.post(`/sessions/${session.id}/${busy ? 'stop' : 'disconnect'}`)); if (result) setPanel(null); }} disabled={!online || pending}>{busy ? <Square size={19}/> : <Power size={19}/>}<span>{busy ? 'Interromper' : 'Desconectar'} {session.name}</span></button>}<button onClick={async () => { const result = await act(() => api.post('/sessions')); if (result) { setPage('sessions'); setSelected(result.session_id); setPanel(null); } }} disabled={!online || pending}><Plus size={19}/>Nova sessão</button><button onClick={() => openPanel('accounts')}><UsersRound size={19}/>Minhas contas</button><button onClick={() => openPanel('command-macros')}><Workflow size={19}/>Sequências de comandos</button><button onClick={exportDiagnostic} disabled={!session?.account_id}><ShieldCheck size={19}/>Exportar diagnóstico</button><button onClick={exportLogs} disabled={!sessionLogs.length}><Download size={19}/>Exportar logs</button><button onClick={async () => { await clearLogs(); setPanel(null); }} disabled={!session || !online || pending}><Trash2 size={19}/>Limpar logs</button><button className="danger" onClick={() => setPanel('delete')} disabled={!session || !online || pending}><X size={19}/>Remover sessão</button></div>}
       {panel === 'delete' && <><p className="panel-intro">A atividade de {session?.name} será encerrada. A conta continuará na sua lista.</p><button className="primary-button danger-button" disabled={pending} onClick={async () => { const result = await act(() => api.remove(`/sessions/${session.id}`), 'Sessão removida.'); if (result) setPanel(null); }}><Trash2 size={17}/>Remover sessão</button></>}
       {error && <div className="error-banner modal-error" role="alert">{error}</div>}
     </section></div>}
+    {panel === 'login' && <BrowserLogin api={api} state={state} session={session} online={online} pending={pending} error={error} act={act} refresh={refresh} onSelect={setSelected} onNew={newSession} onOptions={() => setPanel('menu')} onClose={() => setPanel(null)}/>}
     {toast && <div className="toast" role="status"><ShieldCheck size={17}/>{toast}</div>}
   </div>;
 }

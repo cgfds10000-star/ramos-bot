@@ -4,6 +4,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import os
 import re
 from pathlib import Path
 import sys
@@ -157,6 +158,14 @@ def web_input(core, initial_code=""):
 
 
 def run(payload):
+    if payload.get('mode') == 'login' and os.environ.get('RAMOS_DART_LOGIN'):
+        from dart_app_login import run_app_login
+        try:
+            run_app_login(payload, emit)
+        except Exception:
+            emit('log', tone='error', message='O login não foi concluído. Confira o diagnóstico e tente novamente quando o Instagram permitir.')
+            emit('done', ok=False, authenticated=False)
+        return
     import instagram_login_apk as core
 
     with web_input(core, payload.pop("verification_code", "")):

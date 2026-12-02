@@ -263,11 +263,11 @@ class RamosService:
             raise RuntimeError("Formato de dados do Ramos Bot não reconhecido.")
         for session in self.data["sessions"]:
             session.update(status="disconnected", authenticated=False, challenge=None)
-        # Migrar o padrão antigo forçado para a continuação validada no CLI.
+        # The supplied app's LocalLogin defaults to authenticatorOnly=true.
         settings = self.data.setdefault("settings", {})
-        if self.data.get("login_flow_revision") != "cli-auto-v2":
-            settings["two_factor_method"] = "auto"
-            self.data["login_flow_revision"] = "cli-auto-v2"
+        if self.data.get("login_flow_revision") != "app-zip-v11":
+            settings["two_factor_method"] = "autenticador"
+            self.data["login_flow_revision"] = "app-zip-v11"
         if settings.get("two_factor_method") not in ("auto", "autenticador"):
             settings["two_factor_method"] = "auto"
         self.data['settings']['execution_mode'] = 'server'
@@ -643,7 +643,11 @@ class RamosService:
             if body.get("challenge_id") != challenge["id"]:
                 raise ApiError("Chegou uma nova solicitação de código. Digite o código mais recente.", 409)
             secret = body.get('secret')
-            if secret is not None:
+            if challenge.get('kind') == 'approval':
+                if body.get('approval') is not True:
+                    raise ApiError('Confirme a aprovação no Instagram antes de verificar.')
+                entry = {'approval': True}
+            elif secret is not None:
                 if challenge.get('kind') not in {'authenticator', 'two_factor'} or not isinstance(secret, str) or len(secret) > 512:
                     raise ApiError('Este desafio nao aceita uma chave de autenticador.')
                 from instagram_login_apk import parse_two_factor_input
@@ -1041,6 +1045,7 @@ class RamosService:
                 self.data["accounts"].remove(account)
                 session_file = self.directory / "accounts" / account["id"] / "session.json"
                 session_file.unlink(missing_ok=True)
+                (session_file.parent / 'dart-login.json').unlink(missing_ok=True)
             elif route == ["proxy"] and method == "POST":
                 if self.jobs or self.mobile_imports or any(run['status'] in ACTIVE_RUNS for run in self.viralize_runs.values()):
                     raise ApiError("Aguarde ou encerre as operações antes de alterar o proxy.", 409)
@@ -1225,7 +1230,7 @@ class RamosHandler(BaseHTTPRequestHandler):
         self.workspace_cookie = None
         try:
             if urlsplit(self.path).path == "/api/health":
-                return self.reply(200, {"ok": True, "login_flow": "script-web-dart-http2-v5",
+                return self.reply(200, {"ok": True, "login_flow": "app-zip-v11-web",
                                         "browser_isolation": self.server.workspaces is not None,
                                         "revision": os.environ.get("RAILWAY_GIT_COMMIT_SHA", "local")})
             path = urlsplit(self.path).path

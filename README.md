@@ -1,56 +1,45 @@
-# Ramos Bot · Mobile
+# Ramos Bot · Site
 
-Painel React com backend Python e aplicativo Android Flutter. O site é exibido dentro do aplicativo sem barra de navegador; o FAB de contas no canto inferior direito abre o gerenciador e o login nativo do celular. A home usa o fundo texturizado compartilhado com todas as telas e uma lista que cresce com as sessões, sem ilustração ou altura vazia fixa. Veja `mobile/README.md` para compilar.
+Painel React com backend Python e login completo no navegador. Abra uma sessão para informar usuário, senha e código 2FA. Nenhum aplicativo, celular conectado ou programa no PC é necessário para usar o site publicado.
 
-## Testar no Windows
+## Login do ZIP no site
 
-1. Baixe o projeto em **Code → Download ZIP** e extraia a pasta.
-2. Instale Python 3.11+ e Node.js 22+ se necessário.
-3. Abra **INICIAR-RAMOS-BOT.cmd**.
-4. Acesse **http://127.0.0.1:8765**. Escolha a sessão e conecte sua conta.
+O Docker compila `backend/dart_login/bin/login.dart` em `/app/bin/ramos-login`. O worker usa esse processo para login; a ordem das APIs, os templates, o parser Bloks, o transporte HTTP/2 e a geração TOTP vêm diretamente de `RamosBot-Dart-Bloks-v11(1).zip`. Os 12 arquivos de protocolo/apoio e templates são cópias sem alteração, verificáveis em `backend/dart_login/source-sha256.json`.
 
-A primeira execução instala as dependências. O ZIP de entrega também inclui a interface compilada. Nenhum login pessoal, senha, código ou token do GitHub faz parte do projeto.
+O adaptador substitui o MethodChannel Android por pipes locais. A identidade usa secp256r1, assinaturas DER e o envelope USDID equivalente ao Kotlin do ZIP; a senha usa RSA/PKCS1 e AES-256-GCM no mesmo formato. O padrão segue `LocalLogin.authenticatorOnly=true`. O backend continua aceitando o modo `auto` para clientes que o selecionarem.
 
-## Fluxo do Instagram
+- **Sessões:** criar e escolher uma sessão abre o login no próprio site. Contas salvas podem ser selecionadas e reconectadas.
+- **2FA:** o código numérico ou a chave Base32 com espaços continua o mesmo processo e contexto. O Dart gera o TOTP no envio, ajustando seu relógio pelo cabeçalho Date do Instagram. A chave e a senha não são gravadas.
+- **Sessão salva:** o cliente confirma a conta pela API antes de reutilizar o login. Depois da autenticação, o estado é convertido localmente para o formato das ações do backend, sem um segundo login.
+- **Erros:** 429, recusa de senha, contexto ausente e resposta sem sessão encerram a tentativa sem repetir automaticamente senha ou código. O diagnóstico pode ser exportado nas opções da sessão.
+- **Persistência:** identidade, cookies e estado da sessão usam o armazenamento existente, com Fernet quando `RAMOS_ENCRYPTION_KEY` está configurado. A exclusão da conta remove também o estado Dart.
 
-- Criar, selecionar, pesquisar e remover sessões sem abrir popup de login no site. O Instagram e o @usuário conectado aparecem na própria sessão.
-- Adicionar ou remover contas pelo FAB do aplicativo Android, com usuário/senha e 2FA locais, ou reutilizar um login salvo. O aplicativo envia o estado atualizado para a página já aberta, sem recarregar ou trocar de aba; o site não recebe a senha do Instagram.
-- Quando o Instagram solicita 2FA, o popup nativo do aplicativo continua a mesma tentativa do ZIP de referência. O servidor recebe apenas a sessão autenticada e valida a conta antes de conectá-la ao painel.
-- O endpoint protegido `POST /api/sessions/ID/import` recebe o pacote de sessão do aplicativo. Os IDs das sessões e os dados do volume são preservados. Clientes legados da API continuam disponíveis, mas a interface do site usa o gerenciador nativo de contas.
-- O popup nativo possui um campo único para o código 2FA ou a chave Base32, conforme o método solicitado pelo Instagram. A conversão TOTP ocorre no celular, no instante do envio; senha, chave 2FA e código não são transferidos ao backend. O backend recebe apenas a sessão confirmada.
-- Aprovações em outro aparelho seguem a lógica original do ZIP e são verificadas pelo aplicativo sem repetir automaticamente senha ou código.
-- `buscar "nome" --limite 10`, `buscar "nome" --geral`, `perfil usuario`, `perfil --id 123456`, `seguir usuario`, `seguir --id 123456`, `curtir URL_OU_ID`.
-- Macros iniciadas pelo usuário, interrupção e proxy. A atividade aparece na aba Logs; a tela de sessões não abre um terminal ou campo de comandos. Login e 2FA ficam no popup nativo do aplicativo.
-- Diagnóstico exportável sem senhas ou tokens. Escritas e códigos não são reenviados automaticamente.
+A conexão direta usa o transporte original do app: HTTP/2, ALPN h2 e TLS mínimo 1.3. Se houver um proxy escolhido, todas as chamadas continuam por ele usando requests, mantendo a mesma sequência e os mesmos campos da API; esse caminho não reproduz o transporte TLS do app. O servidor usa sua própria chave privada em lugar do Android Keystore. Portanto, protocolo igual não garante a mesma decisão do Instagram sobre uma origem de servidor.
 
-O núcleo usa o `instagram_login_apk.py` fornecido, com `instagrapi==3.2.19`. A revisão `caa-6-dart-http2` mantém a continuação do 2FA do APK e usa no Docker o transporte Dart da referência `flutter-caa-http2-5`, com `http2==3.2.0`, ALPN `h2` e TLS mínimo 1.3. A API legada mantém a adaptação de `input` e `getpass`; o fluxo atual da interface usa a autenticação nativa e o endpoint de importação de sessão. Uma sessão só aparece como conectada depois de receber a confirmação autenticada do Instagram. Os testes usam processos e dados sintéticos; não houve login em uma conta real durante esta entrega. No fluxo atual, o login sai pelo aparelho. A validação e as ações da sessão importada usam a conexão configurada no servidor. Usar o mesmo código de transporte elimina essa diferença de implementação, sem garantir que o Instagram aceite a origem do servidor.
+O Docker define `RAMOS_DART_LOGIN=/app/bin/ramos-login`. Sem essa variável, o desenvolvimento local mantém o login Python anterior. O executável `RAMOS_DART_TRANSPORT=/app/bin/ramos-h2` continua disponível para as ações autenticadas existentes. O app em `mobile/` é um cliente opcional legado; o site não depende dele.
 
-### Transporte do app no backend
+## Validação
 
-O Docker compila `backend/dart_transport/bin/bridge.dart` em um executável nativo com Dart 3.14.0. O worker Python chama esse executável por pipes locais; não há servidor adicional nem porta pública. O código de conexão, enquadramento HTTP/2 e TLS foi copiado do ZIP de referência. A adaptação conserva os cookies no Python, com os escopos de domínio e caminho, e devolve corpo e múltiplos `Set-Cookie` sem duplicar a descompressão. Senha e código passam em memória pelos mesmos processos da tentativa, sem arquivos de credenciais.
-
-`RAMOS_DART_TRANSPORT=/app/bin/ramos-h2` é definido pelo Docker. Com essa opção, a conexão privada direta usa `dart-http2`, incluindo o registro do dispositivo. Falha, timeout, reset de stream, certificado inválido ou recusa de HTTP/2 encerram a chamada sem repetir a requisição nem trocar para curl. Um proxy explicitamente configurado continua usando o transporte curl existente, escolhido antes do envio. O desenvolvimento local sem essa variável continua usando curl.
-
-Para compilar e executar as regressões do transporte em um ambiente com Dart 3.14.0, Node.js e OpenSSL:
+As regressões usam contas e respostas sintéticas, sem autenticar uma conta real. Incluem a comparação de 10 ou 11 chamadas com o oráculo Python, nas variantes auto, SMS, backup e autenticador; o processo web completo; códigos e chaves agrupadas; identidade e envelope criptográfico; persistência e sessão salva; 429 e contexto ausente. O transporte também é testado contra um servidor local TLS/HTTP2.
 
 ```bash
-cd backend/dart_transport
+cd backend/dart_login
 dart pub get --enforce-lockfile
-dart analyze
+dart analyze bin/login.dart
+dart compile exe bin/login.dart -o /tmp/ramos-login
+dart run tool/test_login.dart
+dart run tool/test_python_parity.dart
+dart run tool/test_saved_session.dart
+dart run tool/test_totp.dart
+dart compile exe tool/fixture_login.dart -o /tmp/ramos-login-fixture
+cd ../dart_transport
+dart pub get --enforce-lockfile
 dart compile exe bin/bridge.dart -o /tmp/ramos-h2
 cd ../..
-RAMOS_TEST_DART_TRANSPORT=/tmp/ramos-h2 .venv/bin/python -m unittest discover -s tests -v
+RAMOS_TEST_APP_LOGIN=/tmp/ramos-login-fixture RAMOS_TEST_DART_TRANSPORT=/tmp/ramos-h2 python -m unittest discover -s tests -v
+npm test
+npm run build
 ```
-
-Os testes executam o worker Python real e o executável Dart contra um provedor TLS/HTTP2 local, cobrindo as dez chamadas do login completo do app, senha criptografada e código 2FA enviado uma única vez. Também verificam gzip, cookies, reutilização da conexão, 401/429, redirecionamento, timeout, reset de stream, certificado inválido, recusa de HTTP/1.1 e preservação da configuração explícita de proxy. O executável foi compilado e executado localmente; o `docker build` não foi executado neste ambiente.
-
-## Aplicativo Android e login no celular
-
-O projeto completo fica em `mobile/`. O aplicativo abre o site e mantém seus ícones e funcionalidades. O FAB circular no canto inferior direito abre contas, logins salvos, remoção e autenticação nativa. Senha e 2FA ficam no fluxo local do ZIP. Somente a sessão autenticada é transferida por HTTPS para o backend existente, que confirma o ID da conta com uma leitura autenticada antes de salvar.
-
-A fila, as macros e a execução contínua continuam no Python. Fechar o aplicativo não aciona `/stop` nem `/disconnect`. Reabrir consulta o mesmo estado do servidor. Um servidor que recuse a sessão transferida não é marcado como conectado; o aplicativo mantém o login local e oferece nova sincronização.
-
-O estado expõe `mobile_handoff_version: 1`. A rotina `Android app` no GitHub Actions compila o APK de teste. O cookie de acesso ao painel é compartilhado com a WebView pelo Android CookieManager com Secure/HttpOnly, sem tokens na URL. O aplicativo mantém a origem HTTPS configurada e não oferece uma ponte para páginas externas.
 
 ## Fila do Viralize em Macros
 
